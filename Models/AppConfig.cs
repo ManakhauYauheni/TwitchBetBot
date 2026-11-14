@@ -103,6 +103,31 @@ namespace TwitchBetBot.Models
         /// <summary>Автоматически пропускать рекламу YouTube во вкладках с музыкой</summary>
         public bool BlockAds { get; set; } = true;
 
+        // ========== Анти-снайпер (фейк-звук пика) ==========
+        // Включить подмену звука пика героя
+        public bool FakePickEnabled { get; set; } = false;
+
+        // true - глушить звук Dota 2 на весь этап выбора героев (настоящая реплика пика гарантированно не попадёт в стрим);
+        // false - глушить только на несколько секунд в момент пика
+        public bool MuteGameDuringPickPhase { get; set; } = true;
+
+        // Громкость фейк-звука, 0-100
+        public int FakePickVolume { get; set; } = 80;
+
+        // ========== Анти-снайпер: OBS ==========
+        /// <summary>Адрес obs-websocket (OBS -> Инструменты -> WebSocket Server Settings)</summary>
+        public string ObsHost { get; set; } = "ws://127.0.0.1:4455";
+        [JsonIgnore]
+        public string ObsPassword { get; set; } = "";
+        [JsonProperty("EncryptedObsPassword")]
+        private string EncryptedObsPassword
+        {
+            get => SecureStorage.Protect(ObsPassword);
+            set => ObsPassword = SecureStorage.Unprotect(value);
+        }
+        /// <summary>Имена источников в OBS, через которые идёт звук игры (несколько - через |). Их глушим на драфте</summary>
+        public string ObsGameSource { get; set; } = "Desktop Audio";
+
         [JsonIgnore]
         public string ConfigPath { get; set; } = "config.json";
         // ========== Сохранение и загрузка ==========

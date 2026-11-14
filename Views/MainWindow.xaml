@@ -18,16 +18,6 @@
                            Foreground="White" 
                            FontSize="16" 
                            FontWeight="Bold"/>
-                <StackPanel Orientation="Horizontal" Margin="20,0,0,0">
-                    <TextBlock Text="Режим:" Foreground="White" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                    <ToggleButton x:Name="ModeToggle" Width="100" Height="25" 
-                                  Checked="ModeToggle_Checked" Unchecked="ModeToggle_Unchecked"
-                                  Background="#444" Foreground="White">
-                        <ToggleButton.Content>
-                            <TextBlock x:Name="ModeToggleText" Text="Трекер"/>
-                        </ToggleButton.Content>
-                    </ToggleButton>
-                </StackPanel>
                 <StackPanel Orientation="Horizontal" x:Name="ConnectionStatusPanel">
                     <Ellipse Width="10" Height="10" Margin="10,0,5,0">
                         <Ellipse.Style>
@@ -657,6 +647,89 @@
                                 <TextBlock Text="Изменение порта требует перезапуска приложения и удаления конфига из папки доты"
                                            FontSize="11"
                                            Foreground="Orange"
+                                           Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </GroupBox>
+                        <!-- Анти-снайпер: фейк-звук пика -->
+                        <GroupBox Header="Анти-снайпер (фейк-звук пика)" Margin="0,0,0,15">
+                            <StackPanel Margin="10">
+                                <CheckBox Content="Включить фейк-звук пика героя"
+                                          IsChecked="{Binding FakePickEnabled}"
+                                          FontWeight="SemiBold"
+                                          Margin="0,5"/>
+                                <TextBlock Text="Стримснайперы по реплике пика понимают, какого героя выбрал стример. Бот глушит настоящий звук пика и играет фейковый звук другого героя - зрители делают выводы по неправильному герою."
+                                           FontSize="11"
+                                           Foreground="Gray"
+                                           TextWrapping="Wrap"
+                                           Margin="25,2,0,5"/>
+
+                                <CheckBox Content="Глушить звук игры на весь этап выбора героев (рекомендуется)"
+                                          IsChecked="{Binding MuteGameDuringPickPhase}"
+                                          Margin="0,5"/>
+                                <TextBlock Text="В OBS-режиме это не создаёт тишины для стримера - глушится только источник в стрим-микшере. Держите включённым: мьют встаёт до лока героя, поэтому настоящий пик гарантированно не просочится."
+                                           FontSize="11"
+                                           Foreground="Gray"
+                                           TextWrapping="Wrap"
+                                           Margin="25,2,0,5"/>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,5">
+                                    <TextBlock Text="Громкость фейк-звука:" Width="150" VerticalAlignment="Center"/>
+                                    <TextBox Text="{Binding FakePickVolume}" Width="60" Margin="5,0"/>
+                                    <TextBlock Text="%" VerticalAlignment="Center"/>
+                                </StackPanel>
+
+                                <TextBlock Text="{Binding FakePickSoundsStatus}"
+                                           FontSize="11"
+                                           Foreground="Gray"
+                                           TextWrapping="Wrap"
+                                           Margin="0,5"/>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,5">
+                                    <Button Content="Проверить звук"
+                                            Command="{Binding TestFakePickSoundCommand}"
+                                            Height="25"
+                                            Width="120"
+                                            Margin="0,0,5,0"/>
+                                    <Button Content="Открыть папку звуков"
+                                            Command="{Binding OpenFakePickFolderCommand}"
+                                            Height="25"
+                                            Width="150"/>
+                                </StackPanel>
+
+                                <!-- OBS: глушим источник звука игры в стрим-микшере -->
+                                <TextBlock Text="OBS (рекомендуемый режим): глушим источник звука игры в СТРИМ-микшере - твой слух не трогается"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="0,8,0,2"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,3">
+                                    <TextBlock Text="Адрес:" Width="55" VerticalAlignment="Center"/>
+                                    <TextBox Text="{Binding ObsHost}" Width="170" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Пароль:" Width="55" VerticalAlignment="Center"/>
+                                    <TextBox Text="{Binding ObsPassword}" Width="110"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,3">
+                                    <TextBlock Text="Источник звука игры (несколько - через |, например Звук раб. стола|Захват окна; микрофон не добавляйте):" Width="125" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                    <TextBox Text="{Binding ObsGameSource}" Width="170" Margin="0,0,10,0"/>
+                                    <Button Content="Подключить OBS"
+                                            Command="{Binding TestObsConnectionCommand}"
+                                            Height="25"
+                                            Width="130"/>
+                                </StackPanel>
+                                <TextBlock Text="В OBS: Инструменты -> WebSocket Server Settings -> включи сервер (порт 4455). Нажми 'Подключить OBS' - в логе появятся имена источников; впиши сюда тот, на котором идёт звук игры (обычно Desktop Audio или Захват приложения). Фейк играется через звук рабочего стола - включи его в OBS."
+                                           FontSize="11"
+                                           Foreground="Gray"
+                                           TextWrapping="Wrap"
+                                           Margin="0,3,0,0"/>
+
+                                <TextBlock Text="Звуки лежат в папке бота (Sounds\FakePick) и называются по имени героя, например npc_dota_hero_axe.wav. Файлы можно добавлять и удалять, чтобы менять пул фейков."
+                                           FontSize="11"
+                                           Foreground="Gray"
+                                           TextWrapping="Wrap"
+                                           Margin="0,5,0,0"/>
+                                <TextBlock Text="Фейк играется ботом через аудиоустройство по умолчанию. Чтобы фейк попадал в стрим, добавьте в OBS «Захват звука приложения» для TwitchBetBot.exe (или другой источник, ловящий это устройство)."
+                                           FontSize="11"
+                                           Foreground="Orange"
+                                           TextWrapping="Wrap"
                                            Margin="0,5,0,0"/>
                             </StackPanel>
                         </GroupBox>

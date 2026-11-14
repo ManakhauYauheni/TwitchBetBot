@@ -17,6 +17,7 @@ namespace TwitchBetBot.Services
         private readonly AppConfig _config;
         private readonly MainViewModel _viewModel;
         private readonly Dispatcher _dispatcher;
+        private readonly FakePickSoundService _fakePickService;
         private GameStateListener _gsl;
         private bool _isListening = false;
         private DateTime? _undefinedStartTime = null;
@@ -57,12 +58,13 @@ namespace TwitchBetBot.Services
         private bool _gameEventsResetted = false;
         private int _lastRadiantScore = 0;
         private int _lastDireScore = 0;
-        public Dota2GameService(AppConfig config, MainViewModel viewModel, OpenDotaService openDotaService)
+        public Dota2GameService(AppConfig config, MainViewModel viewModel, OpenDotaService openDotaService, FakePickSoundService fakePickService = null)
         {
             _config = config;
             _viewModel = viewModel;
             _dispatcher = System.Windows.Application.Current.Dispatcher;
             _openDotaService = openDotaService;
+            _fakePickService = fakePickService;
         }
         private void RunOnUIThread(Action action)
         {
@@ -173,6 +175,9 @@ namespace TwitchBetBot.Services
                 var map = gs.Map;
                 var gameState = map.GameState.ToString();
                 LogToUI($"Состояние: {gameState}", false);
+
+                // Анти-снайпер: детект пика + глушение звука игры на этапе выбора
+                _fakePickService?.ProcessGameState(gs);
                 if (_undefinedStartTime.HasValue && gameState != "Undefined")
                 {
                     var undefinedDuration = DateTime.Now - _undefinedStartTime.Value;
@@ -367,6 +372,9 @@ namespace TwitchBetBot.Services
         }
         private void HandleUndefinedState()
         {
+            // Данных GSI нет - если игра заглушена давно, снимаем мьют
+            _fakePickService?.NotifyNoData();
+
             if (!_isInGame) return;
             if (!_undefinedStartTime.HasValue)
             {
@@ -542,6 +550,10 @@ namespace TwitchBetBot.Services
             _isInGame = false;
             _predictionCreated = false;
             CurrentMatch = null;
+
+            // Снимаем мьют, если остановили GSI прямо во время выбора героев
+            _fakePickService?.Stop();
+
             LogToUI("GSI остановлен");
         }
         public bool IsGameRunning() => _isInGame;

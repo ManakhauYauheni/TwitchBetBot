@@ -9,11 +9,6 @@ using TwitchBetBot.Services;
 using TwitchBetBot.Utils;
 namespace TwitchBetBot.ViewModels
 {
-    public enum AppMode
-    {
-        Tracker,
-        Full
-    }
     public class MainViewModel : ViewModelBase
     {
         private readonly AppConfig _config;
@@ -25,6 +20,7 @@ namespace TwitchBetBot.ViewModels
         private TwitchChatService _chatService;
         private SessionStats _sessionStats;
         private OpenDotaService _openDotaService;
+        private FakePickSoundService _fakePickService;
         // DonationAlerts + музыка
         private readonly DonationAlertsAuthService _daAuthService;
         private readonly DonationAlertsService _daService;
@@ -40,7 +36,6 @@ namespace TwitchBetBot.ViewModels
         private bool _isGameRunning = false;
         private Prediction _currentPrediction;
         private Dota2Match _currentMatch;
-        private AppMode _currentMode = AppMode.Tracker;
         private bool _isChatBotRunning = false;
         // Для комбинированных ставок
         private bool _waitingForFirstBlood = false;
@@ -53,6 +48,13 @@ namespace TwitchBetBot.ViewModels
         private int _currentMmr;
         private PredictionType _selectedPredictionType;
         private bool _autoStartChatBot;
+        private bool _fakePickEnabled;
+        private bool _muteGameDuringPickPhase;
+        private int _fakePickVolume;
+        private string _fakePickSoundsStatus = "";
+        private string _obsHost;
+        private string _obsPassword;
+        private string _obsGameSource;
         private bool _isDonationAlertsConnected;
         private string _donationAlertsStatus = "Не подключено";
         private string _currentTrackText = "Сейчас ничего не играет";
@@ -181,6 +183,97 @@ namespace TwitchBetBot.ViewModels
                     _config.AutoStartChatBot = value;
                     _config.Save();
                     Log($"Автозапуск чат-бота: {(value ? "включён" : "выключен")}");
+                }
+            }
+        }
+
+        // ================= Анти-снайпер (фейк-звук пика) =================
+        public bool FakePickEnabled
+        {
+            get => _fakePickEnabled;
+            set
+            {
+                if (SetProperty(ref _fakePickEnabled, value))
+                {
+                    _config.FakePickEnabled = value;
+                    _config.Save();
+                    Log(value
+                        ? "Анти-снайпер включён: настоящий звук пика глушится, в стрим уходит фейк"
+                        : "Анти-снайпер выключен");
+                }
+            }
+        }
+
+        public bool MuteGameDuringPickPhase
+        {
+            get => _muteGameDuringPickPhase;
+            set
+            {
+                if (SetProperty(ref _muteGameDuringPickPhase, value))
+                {
+                    _config.MuteGameDuringPickPhase = value;
+                    _config.Save();
+                    Log(value
+                        ? "Звук игры глушится на весь этап выбора героев"
+                        : "Звук игры глушится только в момент пика");
+                }
+            }
+        }
+
+        public int FakePickVolume
+        {
+            get => _fakePickVolume;
+            set
+            {
+                if (SetProperty(ref _fakePickVolume, value))
+                {
+                    _config.FakePickVolume = value;
+                    _config.Save();
+                }
+            }
+        }
+
+        public string FakePickSoundsStatus
+        {
+            get => _fakePickSoundsStatus;
+            set => SetProperty(ref _fakePickSoundsStatus, value);
+        }
+
+        public string ObsHost
+        {
+            get => _config.ObsHost;
+            set
+            {
+                if (SetProperty(ref _obsHost, value ?? ""))
+                {
+                    _config.ObsHost = _obsHost;
+                    _config.Save();
+                }
+            }
+        }
+
+        public string ObsPassword
+        {
+            get => _config.ObsPassword;
+            set
+            {
+                if (SetProperty(ref _obsPassword, value ?? ""))
+                {
+                    _config.ObsPassword = _obsPassword;
+                    _config.Save();
+                }
+            }
+        }
+
+        public string ObsGameSource
+        {
+            get => _config.ObsGameSource;
+            set
+            {
+                if (SetProperty(ref _obsGameSource, value ?? ""))
+                {
+                    _config.ObsGameSource = _obsGameSource;
+                    _config.Save();
                 }
             }
         }
@@ -377,6 +470,9 @@ namespace TwitchBetBot.ViewModels
         public ICommand StopChatBotCommand { get; }
         public ICommand ResetGameEventsCommand { get; }
         public ICommand GetTokenViaOAuthCommand { get; }
+        public ICommand OpenFakePickFolderCommand { get; }
+        public ICommand TestFakePickSoundCommand { get; }
+        public ICommand TestObsConnectionCommand { get; }
         public ICommand AuthorizeDonationAlertsCommand { get; }
         public ICommand AuthorizeDonationAlertsViaOAuthCommand { get; }
         public ICommand StartDonationAlertsCommand { get; }
@@ -416,12 +512,17 @@ namespace TwitchBetBot.ViewModels
             _blockAds = _config.BlockAds;
             _donationAlertsEnabled = _config.DonationAlertsEnabled;
             _autoStartDonationAlerts = _config.AutoStartDonationAlerts;
+            _fakePickEnabled = _config.FakePickEnabled;
+            _muteGameDuringPickPhase = _config.MuteGameDuringPickPhase;
+            _fakePickVolume = _config.FakePickVolume;
             _authService = new TwitchAuthService();
             _predictionService = new PredictionService(_config);
             _openDotaService = new OpenDotaService((msg) => Log(msg));
-            _gameService = new Dota2GameService(_config, this, _openDotaService);
+            _fakePickService = new FakePickSoundService(_config, (msg) => Log(msg));
+            _gameService = new Dota2GameService(_config, this, _openDotaService, _fakePickService);
             _sessionStats = new SessionStats();
             _gameService.SessionStats = _sessionStats;
+            RefreshFakePickSoundsStatus();
             if (_config.CurrentMmr > 0)
             {
                 _sessionStats.SetMmr(_config.CurrentMmr);
@@ -478,6 +579,9 @@ namespace TwitchBetBot.ViewModels
             StopChatBotCommand = new RelayCommand(StopChatBot);
             ResetGameEventsCommand = new RelayCommand(ResetGameEvents);
             GetTokenViaOAuthCommand = new RelayCommand(() => _ = GetTokenViaOAuthAsync());
+            OpenFakePickFolderCommand = new RelayCommand(OpenFakePickFolder);
+            TestFakePickSoundCommand = new RelayCommand(TestFakePickSound);
+            TestObsConnectionCommand = new RelayCommand(() => _fakePickService.TestObsConnection());
             AuthorizeDonationAlertsCommand = new RelayCommand(() => _ = AuthorizeDonationAlertsAsync());
             AuthorizeDonationAlertsViaOAuthCommand = new RelayCommand(() => _ = AuthorizeDonationAlertsViaOAuthAsync());
             StartDonationAlertsCommand = new RelayCommand(StartDonationAlerts);
@@ -508,7 +612,7 @@ namespace TwitchBetBot.ViewModels
             _logCleanupTimer.Start();
             Log($"Конфиг: {System.IO.Path.GetFullPath(_config.ConfigPath)}");
             Log("Twitch Bet Bot для Dota 2 запущен");
-            Log("Режим: Трекер (только MMR)");
+            Log("Режим: полный (Twitch + MMR)");
             if (!Utils.SecureStorage.SelfTest())
                 Log("DPAPI недоступен — токены не будут расшифрованы корректно");
             if (!_ytDlpService.IsAvailable())
@@ -578,6 +682,58 @@ namespace TwitchBetBot.ViewModels
             _config.Save();
             Log("Конфиг сохранён (секреты зашифрованы через Windows DPAPI)");
         }
+
+        // ================= Анти-снайпер (фейк-звук пика) =================
+        public void RefreshFakePickSoundsStatus()
+        {
+            try
+            {
+                var heroes = _fakePickService.GetAvailableHeroNames();
+                if (heroes.Count == 0)
+                {
+                    FakePickSoundsStatus = $"В папке {_fakePickService.SoundsFolderPath} нет звуков - фейк работать не будет";
+                    return;
+                }
+
+                FakePickSoundsStatus = $"Звуков в пуле: {heroes.Count} ({string.Join(", ", heroes)})";
+            }
+            catch (Exception ex)
+            {
+                FakePickSoundsStatus = $"Не удалось прочитать папку звуков: {ex.Message}";
+            }
+        }
+
+        private void OpenFakePickFolder()
+        {
+            try
+            {
+                var folder = _fakePickService.SoundsFolderPath;
+                if (!System.IO.Directory.Exists(folder))
+                {
+                    System.IO.Directory.CreateDirectory(folder);
+                }
+
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = folder,
+                    UseShellExecute = true
+                });
+
+                Log($"Папка фейк-звуков: {folder}");
+                RefreshFakePickSoundsStatus();
+            }
+            catch (Exception ex)
+            {
+                Log($"Не удалось открыть папку звуков: {ex.Message}");
+            }
+        }
+
+        private void TestFakePickSound()
+        {
+            RefreshFakePickSoundsStatus();
+            _fakePickService.PlayTestSound();
+        }
+
         private string GetPredictionTypeName(PredictionType type)
         {
             switch (type)
@@ -633,26 +789,6 @@ namespace TwitchBetBot.ViewModels
             }
         }
 
-        public void SwitchToFullMode()
-        {
-            if (_currentMode == AppMode.Full) return;
-            _currentMode = AppMode.Full;
-            Log("Переключено в полный режим (с Twitch)");
-            if (!IsConnected && !string.IsNullOrEmpty(AccessToken) && !string.IsNullOrEmpty(ClientId) && !string.IsNullOrEmpty(ChannelName))
-            {
-                _ = ConnectToTwitchAsync();
-            }
-        }
-        public void SwitchToTrackerMode()
-        {
-            if (_currentMode == AppMode.Tracker) return;
-            _currentMode = AppMode.Tracker;
-            Log("Переключено в режим трекера (только MMR)");
-            if (IsChatBotRunning)
-            {
-                StopChatBot();
-            }
-        }
         private async Task<bool> ConnectToTwitchAsync()
         {
             try
@@ -698,11 +834,11 @@ namespace TwitchBetBot.ViewModels
                 }
                 IsConnected = true;
                 Log("Подключено к Twitch!");
-                if (_currentMode == AppMode.Full && !IsMonitoring && AutomationEnabled)
+                if (!IsMonitoring && AutomationEnabled)
                 {
                     StartMonitoring();
                 }
-                if (_currentMode == AppMode.Full && !IsChatBotRunning && AutoStartChatBot)
+                if (!IsChatBotRunning && AutoStartChatBot)
                 {
                     StartChatBot();
                 }
@@ -716,7 +852,7 @@ namespace TwitchBetBot.ViewModels
         }
         private void ToggleMonitoring()
         {
-            if (_currentMode == AppMode.Full && !IsConnected)
+            if (!IsConnected)
             {
                 Log("Сначала подключитесь к Twitch");
                 return;
@@ -728,7 +864,7 @@ namespace TwitchBetBot.ViewModels
         }
         private void StartMonitoring()
         {
-            if (_currentMode == AppMode.Full && !IsConnected)
+            if (!IsConnected)
             {
                 Log("Сначала подключитесь к Twitch");
                 return;
@@ -747,7 +883,7 @@ namespace TwitchBetBot.ViewModels
         }
         private async Task CheckGameStatusAsync()
         {
-            if (!IsMonitoring || (_currentMode == AppMode.Full && !IsConnected)) return;
+            if (!IsMonitoring || !IsConnected) return;
             try
             {
                 var currentPrediction = await _predictionService.GetCurrentPredictionAsync();
@@ -836,7 +972,7 @@ namespace TwitchBetBot.ViewModels
                     Log("OnGSIGameStarted: match is null");
                     return;
                 }
-                if (_currentMode == AppMode.Full && AutomationEnabled && IsConnected)
+                if (AutomationEnabled && IsConnected)
                 {
                     Log("Принудительное обновление данных Twitch...");
                     await _predictionService.ForceRefresh();
@@ -1055,7 +1191,7 @@ namespace TwitchBetBot.ViewModels
                 if (match == null || match.Winner == "CANCELED" || match.Status == MatchStatus.Canceled)
                 {
                     Log($"МАТЧ ОТМЕНЕН!");
-                    if (_currentMode == AppMode.Full && AutomationEnabled && CurrentPrediction != null)
+                    if (AutomationEnabled && CurrentPrediction != null)
                     {
                         await CancelPredictionOnDisconnect();
                     }
@@ -1067,7 +1203,7 @@ namespace TwitchBetBot.ViewModels
                 Log($"ИГРА ЗАВЕРШЕНА!");
                 if (match.Duration != null) Log($"Длительность: {match.Duration:mm\\:ss}");
                 if (!string.IsNullOrEmpty(match.Winner)) Log($"Победитель: {match.Winner}");
-                if (_currentMode == AppMode.Full && AutomationEnabled && CurrentPrediction != null)
+                if (AutomationEnabled && CurrentPrediction != null)
                 {
                     if (CurrentPrediction.Title.Contains("Win/Lose") || CurrentPrediction.Title.Contains("Победит"))
                     {
@@ -1130,11 +1266,6 @@ namespace TwitchBetBot.ViewModels
         }
         private async Task CreatePredictionAsync()
         {
-            if (_currentMode != AppMode.Full)
-            {
-                Log("Создание ставки доступно только в полном режиме");
-                return;
-            }
             if (!IsConnected)
             {
                 Log("Сначала подключитесь к Twitch");
@@ -1168,11 +1299,6 @@ namespace TwitchBetBot.ViewModels
         }
         private async Task LockPredictionAsync()
         {
-            if (_currentMode != AppMode.Full)
-            {
-                Log("Управление ставками доступно только в полном режиме");
-                return;
-            }
             if (CurrentPrediction == null)
             {
                 Log("Нет активной ставки");
@@ -1197,11 +1323,6 @@ namespace TwitchBetBot.ViewModels
         }
         private async Task EndPredictionAsync(string winner)
         {
-            if (_currentMode != AppMode.Full)
-            {
-                Log("Управление ставками доступно только в полном режиме");
-                return;
-            }
             if (CurrentPrediction == null)
             {
                 Log("Нет активной ставки");
@@ -1224,11 +1345,6 @@ namespace TwitchBetBot.ViewModels
         }
         private async Task CancelPredictionAsync()
         {
-            if (_currentMode != AppMode.Full)
-            {
-                Log("Управление ставками доступно только в полном режиме");
-                return;
-            }
             if (CurrentPrediction == null)
             {
                 Log("Нет активной ставки");
