@@ -623,6 +623,17 @@ namespace TwitchBetBot.ViewModels
             StartGSI();
             if (_config.DonationAlertsEnabled && _config.AutoStartDonationAlerts && _daAuthService.HasTokens)
                 StartDonationAlerts();
+
+            // Автоподключение к Twitch при запуске: подключение + мониторинг + чат-бот.
+            // Работает, если в конфиге заполнены токен, Client ID и канал.
+            if (!string.IsNullOrWhiteSpace(AccessToken) && !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ChannelName))
+            {
+                _ = ConnectToTwitchAsync();
+            }
+            else
+            {
+                Log("Twitch-настройки не заполнены - автоподключение пропущено (нужны токен, Client ID и имя канала)");
+            }
         }
         /// <summary>Когда донатная очередь пуста, показывает в статусе трек, который играет у стримера в Chrome.</summary>
         private async Task UpdateStreamerTrackTextAsync()
