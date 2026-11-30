@@ -15,7 +15,12 @@ namespace TwitchBetBot.Views
             // Устанавливаем DataContext (MainViewModel сам создаётся)
             var vm = new MainViewModel();
             DataContext = vm;
-            ShowTwitchSections(false);
+
+            // Twitch-секции видимы всегда - режим трекера удален
+            AuthSection.Visibility = Visibility.Visible;
+            ChatBotSection.Visibility = Visibility.Visible;
+            PredictionSection.Visibility = Visibility.Visible;
+            ConnectionStatusPanel.Visibility = Visibility.Visible;
         }
         private void ClearLogs_Click(object sender, RoutedEventArgs e)
         {
@@ -110,32 +115,6 @@ namespace TwitchBetBot.Views
             {
                 AccessTokenPasswordBox.Password = AccessTokenTextBox.Text;
             }
-        }
-        private void ModeToggle_Checked(object sender, RoutedEventArgs e)
-        {
-            ModeToggleText.Text = "Полный";
-            if (DataContext is MainViewModel vm)
-            {
-                vm.SwitchToFullMode();
-            }
-            ShowTwitchSections(true);
-        }
-        private void ModeToggle_Unchecked(object sender, RoutedEventArgs e)
-        {
-            ModeToggleText.Text = "Трекер";
-            if (DataContext is MainViewModel vm)
-            {
-                vm.SwitchToTrackerMode();
-            }
-            ShowTwitchSections(false);
-        }
-        private void ShowTwitchSections(bool show)
-        {
-            var visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            AuthSection.Visibility = visibility;
-            ChatBotSection.Visibility = visibility;
-            PredictionSection.Visibility = visibility;
-            ConnectionStatusPanel.Visibility = visibility;
         }
         private void PredictionType_Checked(object sender, RoutedEventArgs e)
         {
